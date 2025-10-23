@@ -5,7 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::fs;
 use chrono::Utc;
+use dirs;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordingConfig {
@@ -124,20 +127,22 @@ pub async fn stop_recording() -> Result<RecordingResult, String> {
         let end_time = Utc::now().timestamp_millis();
         let duration = (end_time - s.start_time) as u64;
         
-        // Generate output filename if not specified
-        let output_file = if s.config.output_path.is_empty() {
-            let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
-            format!("recording_{}. {}", timestamp, s.config.output_format)
-        } else {
-            s.config.output_path.clone()
-        };
+        // Get user's Videos directory
+        let videos_dir = get_recordings_directory()?;
+        
+        // Generate output filename with timestamp
+        let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
+        let filename = format!("open-studio_{}.{}", timestamp, s.config.output_format);
+        let output_path = videos_dir.join(&filename);
         
         // TODO: Finalize video encoding and save file
-        // For now, just return success
+        // For now, create a placeholder file to demonstrate the feature
+        fs::write(&output_path, b"")
+            .map_err(|e| format!("Failed to create output file: {}", e))?;
         
         Ok(RecordingResult {
             success: true,
-            output_file: Some(output_file),
+            output_file: Some(output_path.to_string_lossy().to_string()),
             error: None,
             duration: Some(duration),
             frame_count: Some(s.frame_count),
@@ -145,6 +150,103 @@ pub async fn stop_recording() -> Result<RecordingResult, String> {
     } else {
         Err("No recording in progress".to_string())
     }
+}
+
+/// Get the directory where recordings are saved
+fn get_recordings_directory() -> Result<PathBuf, String> {
+    // Try to get Videos directory, fall back to home
+    let base_dir = dirs::video_dir()
+        .or_else(|| dirs::home_dir())
+        .ok_or_else(|| "Could not determine home directory".to_string())?;
+    
+    let recordings_dir = base_dir.join("OpenStudio");
+    
+    // Create directory if it doesn't exist
+    if !recordings_dir.exists() {
+        fs::create_dir_all(&recordings_dir)
+            .map_err(|e| format!("Failed to create recordings directory: {}", e))?;
+    }
+    
+    Ok(recordings_dir)
+}
+
+/// Get list of all recordings
+#[tauri::command]
+pub fn get_recordings() -> Result<Vec<RecordingFileInfo>, String> {
+    let recordings_dir = get_recordings_directory()?;
+    
+    let mut recordings = Vec::new();
+    
+    if let Ok(entries) = fs::read_dir(&recordings_dir) {
+        for entry in entries.flatten() {
+            if let Ok(metadata) = entry.metadata() {
+                if metadata.is_file() {
+                    let path = entry.path();
+                    if let Some(ext) = path.extension() {
+                        if ext == "mp4" || ext == "webm" {
+                            if let Some(filename) = path.file_name() {
+                                recordings.push(RecordingFileInfo {
+                                    filename: filename.to_string_lossy().to_string(),
+                                    path: path.to_string_lossy().to_string(),
+                                    size: metadata.len(),
+                                    created: metadata.created()
+                                        .ok()
+                                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                                        .map(|d| d.as_secs())
+                                        .unwrap_or(0),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    // Sort by creation time, newest first
+    recordings.sort_by(|a, b| b.created.cmp(&a.created));
+    
+    Ok(recordings)
+}
+
+/// Open the recordings directory in file manager
+#[tauri::command]
+pub fn open_recordings_folder() -> Result<(), String> {
+    let recordings_dir = get_recordings_directory()?;
+    
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&recordings_dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
+    
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&recordings_dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
+    
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&recordings_dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open folder: {}", e))?;
+    }
+    
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecordingFileInfo {
+    pub filename: String,
+    pub path: String,
+    pub size: u64,
+    pub created: u64,
 }
 
 /// Get current recording status

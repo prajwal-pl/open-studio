@@ -161,3 +161,10 @@ export interface FrameMetadata {
     cursorPosition: CursorPosition;
     viewport: ViewportTransform;
 }
+
+export interface RecordingFileInfo {
+    filename: string;
+    path: string;
+    size: number;
+    created: number;
+}

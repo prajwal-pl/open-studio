@@ -42,6 +42,18 @@ pub fn get_screen_sources() -> Result<Vec<ScreenSource>, String> {
     Ok(sources)
 }
 
+/// Capture a screenshot preview and return as base64 PNG
+#[tauri::command]
+pub fn capture_screen_preview(screen_id: String) -> Result<String, String> {
+    let png_bytes = capture_screen(&screen_id)?;
+    
+    // Convert to base64
+    use base64::{Engine as _, engine::general_purpose};
+    let base64_data = general_purpose::STANDARD.encode(&png_bytes);
+    
+    Ok(format!("data:image/png;base64,{}", base64_data))
+}
+
 /// Capture a screenshot from a specific screen
 pub fn capture_screen(screen_id: &str) -> Result<Vec<u8>, String> {
     let screens = Screen::all().map_err(|e| format!("Failed to get screens: {}", e))?;

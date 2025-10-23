@@ -3,13 +3,15 @@
  * Main control panel for starting, pausing, and stopping recordings
  */
 
-import { Play, Pause, Square, Circle } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Play, Pause, Square, Circle, Check } from 'lucide-react';
 import { useRecordingStore } from '../store/recordingStore';
 
 export function RecordingControls() {
     const {
         recordingState,
         config,
+        currentSession,
         startRecording,
         pauseRecording,
         resumeRecording,
@@ -17,10 +19,21 @@ export function RecordingControls() {
         error,
     } = useRecordingStore();
 
+    const [showSuccess, setShowSuccess] = useState(false);
+
     const isRecording = recordingState === 'recording';
     const isPaused = recordingState === 'paused';
     const isProcessing = recordingState === 'processing';
     const canStart = recordingState === 'idle' && config.source !== null;
+
+    // Show success message when recording is completed
+    useEffect(() => {
+        if (currentSession?.outputFile && recordingState === 'idle') {
+            setShowSuccess(true);
+            const timer = setTimeout(() => setShowSuccess(false), 5000);
+            return () => clearTimeout(timer);
+        }
+    }, [currentSession, recordingState]);
 
     const handleStartStop = async () => {
         if (isRecording || isPaused) {
@@ -45,10 +58,10 @@ export function RecordingControls() {
                 <div className="relative">
                     <Circle
                         className={`w-5 h-5 ${isRecording
-                                ? 'fill-red-500 text-red-500 animate-pulse'
-                                : isPaused
-                                    ? 'fill-yellow-500 text-yellow-500'
-                                    : 'fill-gray-400 text-gray-400'
+                            ? 'fill-red-500 text-red-500 animate-pulse'
+                            : isPaused
+                                ? 'fill-yellow-500 text-yellow-500'
+                                : 'fill-gray-400 text-gray-400'
                             }`}
                     />
                 </div>
@@ -68,10 +81,10 @@ export function RecordingControls() {
                     onClick={handleStartStop}
                     disabled={!canStart && !isRecording && !isPaused}
                     className={`flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-lg font-medium transition-all ${isRecording || isPaused
-                            ? 'bg-red-600 hover:bg-red-700 text-white'
-                            : canStart
-                                ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                : 'bg-gray-300 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed'
+                        ? 'bg-red-600 hover:bg-red-700 text-white'
+                        : canStart
+                            ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                            : 'bg-gray-300 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed'
                         }`}
                 >
                     {isRecording || isPaused ? (
@@ -112,6 +125,21 @@ export function RecordingControls() {
             {error && (
                 <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
                     <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                </div>
+            )}
+
+            {/* Success Message */}
+            {showSuccess && currentSession?.outputFile && (
+                <div className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                    <div className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-green-600 dark:text-green-400" />
+                        <p className="text-sm text-green-600 dark:text-green-400">
+                            Recording saved successfully!
+                        </p>
+                    </div>
+                    <p className="text-xs text-green-600/70 dark:text-green-400/70 mt-1">
+                        Check the Recordings list below
+                    </p>
                 </div>
             )}
 

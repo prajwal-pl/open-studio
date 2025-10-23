@@ -2,6 +2,7 @@ import { RecordingControls } from "./components/RecordingControls";
 import { SourceSelector } from "./components/SourceSelector";
 import { PreviewWindow } from "./components/PreviewWindow";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { RecordingsList } from "./components/RecordingsList";
 import "./App.css";
 
 function App() {
@@ -27,9 +28,10 @@ function App() {
             <SettingsPanel />
           </div>
 
-          {/* Right Column: Preview */}
-          <div className="lg:col-span-2">
+          {/* Right Column: Preview and Recordings */}
+          <div className="lg:col-span-2 space-y-6">
             <PreviewWindow />
+            <RecordingsList />
           </div>
         </div>
       </div>

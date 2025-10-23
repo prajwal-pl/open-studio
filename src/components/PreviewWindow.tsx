@@ -6,14 +6,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
 import { useRecordingStore } from '../store/recordingStore';
 import { startCursorTracking } from '../store/recordingStore';
 
 export function PreviewWindow() {
     const { config, recordingState, cursorPosition, updateCursorPosition } = useRecordingStore();
     const [showPreview, setShowPreview] = useState(true);
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const [previewImage, setPreviewImage] = useState<string | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const imageRef = useRef<HTMLImageElement>(null);
 
     // Start cursor tracking when recording
     useEffect(() => {
@@ -31,6 +33,44 @@ export function PreviewWindow() {
             };
         }
     }, [recordingState, updateCursorPosition]);
+
+    // Capture screen preview when source is selected
+    useEffect(() => {
+        if (!config.source) {
+            setPreviewImage(null);
+            return;
+        }
+
+        let active = true;
+        let intervalId: number;
+
+        const capturePreview = async () => {
+            try {
+                const imageData = await invoke<string>('capture_screen_preview', {
+                    screenId: config.source!.id,
+                });
+                if (active) {
+                    setPreviewImage(imageData);
+                }
+            } catch (error) {
+                console.error('Failed to capture preview:', error);
+            }
+        };
+
+        // Initial capture
+        capturePreview();
+
+        // Update preview every 100ms when not recording (for preview)
+        // When recording, we'd capture at the configured FPS
+        if (recordingState === 'idle' || recordingState === 'ready') {
+            intervalId = window.setInterval(capturePreview, 100);
+        }
+
+        return () => {
+            active = false;
+            if (intervalId) window.clearInterval(intervalId);
+        };
+    }, [config.source, recordingState]);
 
     // Calculate viewport transform based on cursor position
     const getViewportTransform = () => {
@@ -90,7 +130,7 @@ export function PreviewWindow() {
                 >
                     {config.source ? (
                         <motion.div
-                            className="w-full h-full flex items-center justify-center"
+                            className="w-full h-full flex items-center justify-center relative"
                             animate={{
                                 x: transform.x,
                                 y: transform.y,
@@ -102,29 +142,32 @@ export function PreviewWindow() {
                                 damping: 20,
                             }}
                         >
-                            {/* Placeholder for actual screen capture */}
-                            <canvas
-                                ref={canvasRef}
-                                className="w-full h-full object-contain"
-                            />
-
-                            {/* Source Info Overlay */}
-                            <div className="absolute inset-0 flex items-center justify-center">
+                            {/* Actual Screen Capture */}
+                            {previewImage ? (
+                                <img
+                                    ref={imageRef}
+                                    src={previewImage}
+                                    alt="Screen preview"
+                                    className="w-full h-full object-contain"
+                                />
+                            ) : (
                                 <div className="text-center p-6 bg-black/50 backdrop-blur-sm rounded-lg">
-                                    <p className="text-white font-medium mb-2">{config.source.name}</p>
+                                    <p className="text-white font-medium mb-2">Loading preview...</p>
                                     <p className="text-white/70 text-sm">
                                         {config.source.width} × {config.source.height}
                                     </p>
-                                    {(isRecording || isPaused) && (
-                                        <div className="mt-3 flex items-center gap-2 justify-center">
-                                            <div className={`w-2 h-2 rounded-full ${isRecording ? 'bg-red-500 animate-pulse' : 'bg-yellow-500'}`} />
-                                            <span className="text-white text-sm">
-                                                {isRecording ? 'Recording' : 'Paused'}
-                                            </span>
-                                        </div>
-                                    )}
                                 </div>
-                            </div>
+                            )}
+
+                            {/* Recording Status Overlay */}
+                            {(isRecording || isPaused) && (
+                                <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-2 bg-black/70 backdrop-blur-sm rounded-lg">
+                                    <div className={`w-2 h-2 rounded-full ${isRecording ? 'bg-red-500 animate-pulse' : 'bg-yellow-500'}`} />
+                                    <span className="text-white text-sm font-medium">
+                                        {isRecording ? 'Recording' : 'Paused'}
+                                    </span>
+                                </div>
+                            )}
 
                             {/* Cursor Position Indicator */}
                             {cursorPosition && config.cursorEffects.enableSpotlight && (
